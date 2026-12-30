@@ -27,6 +27,7 @@ python3 -m http.server 8000
 | `Esc` | end the game (`Game_over2`) |
 | `Return` | skip the level (`gepackt` — it is a cheat in the original too) |
 | `P` | pause (added; there is no pause on the Amiga) |
+| "watch solution" button | plays a solution of the current built-in level (added); score and lives do not change, and the level starts over afterwards |
 
 ## Rules
 
@@ -68,6 +69,7 @@ css/style.css
 js/game.js       the port of Spiel / WorkonStone / WorkonBull* / WorkonWerner
 js/gfx.js        blitting, the two colour fonts, the HUD, fades
 js/main.js       Title -> Main -> Tot / gepackt / fertig, input, level sets
+js/solutions.js  one solution per built-in level, for "watch solution"
 js/levels.js     generated — the `levels:` block from Werner.asm
 js/fontdata.js   generated — font metrics and the ColorSpec palettes
 assets/          generated — sprites, title images, the two fonts as PNG
