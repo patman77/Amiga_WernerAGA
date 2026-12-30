@@ -72,6 +72,8 @@ button {
 
 button:hover { background: #23233a; }
 
+button:disabled { color: var(--dim); cursor: default; }
+
 #levelinfo { color: var(--dim); }
 
 .disclaimer {

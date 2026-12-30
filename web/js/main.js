@@ -1,8 +1,9 @@
 // Screen flow of Werner.asm: Title -> Main -> Spiel -> Tot / gepackt / fertig.
 
-import { Game, BPL } from './game.js';
+import { Game, BPL, START_TIME } from './game.js';
 import { Screen, loadAssets, SCREEN_W, SCREEN_H, FIELD_H } from './gfx.js';
 import { BUILTIN_LEVELS } from './levels.js';
+import { SOLUTIONS } from './solutions.js';
 
 // Scrolltext, verbatim from Werner.asm (trailing blanks included).
 const SCROLLTEXT = 'Welcome to Werner Version 1.0 AGA      written by Patrick Klie for WTS                                                       ';
@@ -15,6 +16,7 @@ const DEAD_MS = 1000;     // Tot: Delay(50*1)
 const canvas = document.getElementById('screen');
 const loading = document.getElementById('loading');
 const levelinfo = document.getElementById('levelinfo');
+const solutionBtn = document.getElementById('solution');
 
 let scr, game;
 let levels = BUILTIN_LEVELS;
@@ -68,6 +70,7 @@ function parseLevelset(bytes) {
 }
 
 function useLevels(next, label) {
+  demo = null;
   levels = next;
   levelinfo.textContent = `${label}: ${levels.length} level${levels.length === 1 ? '' : 's'}`;
   game = new Game(levels);
@@ -86,6 +89,50 @@ document.getElementById('levelset').addEventListener('change', async (e) => {
 document.getElementById('builtin').addEventListener('click', () => {
   document.getElementById('levelset').value = '';
   useLevels(BUILTIN_LEVELS, 'built-in levels');
+});
+
+// --- watch solution (added; not in the original) ---------------------------
+// Plays the stored moves through the normal engine. Score and lives are left
+// alone, and afterwards the level starts over for the player.
+let demo = null; // { moves, at } while a solution is playing
+const DEMO_KEY = { U: 'up', R: 'right', D: 'down', L: 'left' };
+
+// Looked up by level content, so it also works for a levelset file that
+// contains built-in levels, and never plays on a level it was not made for.
+function solutionFor(level) {
+  return SOLUTIONS[BUILTIN_LEVELS.indexOf(level)] || null;
+}
+
+function startDemo() {
+  const moves = solutionFor(game.levels[game.levelnumber]);
+  if (!moves || !['levelstart', 'waitfire', 'running'].includes(state)) return;
+  demo = { moves, at: 0 };
+  restartLevel();
+}
+
+function stopDemo() {
+  demo = null;
+  restartLevel();
+}
+
+function restartLevel() {
+  game.time = START_TIME;
+  pending = null;
+  fire = false;
+  paused = false;
+  enter('levelstart');
+}
+
+function updateSolutionButton() {
+  const label = demo ? 'stop solution' : 'watch solution';
+  if (solutionBtn.textContent !== label) solutionBtn.textContent = label;
+  solutionBtn.disabled = !demo && !(['levelstart', 'waitfire', 'running'].includes(state)
+    && solutionFor(game.levels[game.levelnumber]));
+}
+
+solutionBtn.addEventListener('click', () => {
+  solutionBtn.blur(); // or Space / Return would press it again during play
+  if (demo) stopDemo(); else startDemo();
 });
 
 // --- state machine -------------------------------------------------------
@@ -137,7 +184,7 @@ function update(dt) {
       break;
 
     case 'waitfire':
-      if (takeFire()) { pending = null; enter('running'); }
+      if (takeFire() || demo) { pending = null; enter('running'); }
       break;
 
     case 'running': {
@@ -151,6 +198,10 @@ function update(dt) {
       update.acc = acc;
       break;
     }
+
+    case 'demoend':
+      if (stateT >= DEAD_MS) stopDemo();
+      break;
 
     case 'dead':
       if (stateT >= DEAD_MS) enter('deadfade');
@@ -183,6 +234,13 @@ function update(dt) {
 
 // One `Spiel` pass, including the keyboard checks it does up front.
 function pass() {
+  if (demo) {
+    if (pending) { stopDemo(); return 'stopped'; } // Space, Esc or Return
+    const dir = DEMO_KEY[demo.moves[demo.at++]];
+    const r = game.step(dir ? { [dir]: true } : {});
+    if (r || demo.at >= demo.moves.length) { enter('demoend'); return 'demoend'; }
+    return null;
+  }
   if (pending === 'quit') { pending = null; game.lives = 0; enter('deadfade'); return 'quit'; }
   if (pending === 'suicide') { pending = null; onDead(); return 'dead'; }
   if (pending === 'skip') { pending = null; enter('won'); return 'won'; }
@@ -238,6 +296,7 @@ function frame(now) {
   const dt = Math.min(100, now - last || 0);
   last = now;
   update(dt);
+  updateSolutionButton();
   render();
   requestAnimationFrame(frame);
 }
